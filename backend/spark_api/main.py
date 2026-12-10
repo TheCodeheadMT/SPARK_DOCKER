@@ -25,6 +25,7 @@ from spark_api.config import Settings, get_settings
 from spark_api.db import Course, CourseAccess, Database
 from spark_api.routers import analytics as analytics_router
 from spark_api.routers import auth as auth_router
+from spark_api.routers import blackboard as blackboard_router
 from spark_api.routers import courses as courses_router
 from spark_api.routers import data as data_router
 from spark_api.routers import ei as ei_router
@@ -148,6 +149,7 @@ def create_app(settings: Settings | None = None, start_poller: bool = True) -> F
     app.include_router(mount_router.router)
     app.include_router(uploads_router.router)
     app.include_router(removal_router.router)
+    app.include_router(blackboard_router.router)
 
     @app.get("/api/health")
     def health():

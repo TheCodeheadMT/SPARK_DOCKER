@@ -287,7 +287,8 @@ def parse_course(
         attempts_raw = student_attempts(pd.DataFrame())
         assigned = pd.DataFrame(columns=["ASSIGNMENT_NAME", "ASSIGNED_AT", "ASSIGNED_SOURCE"])
 
-    # Manifest: ASSIGNMENT_NAME plus DUE_AT and/or ASSIGNED_AT. A blank cell keeps the value from the exports.
+    # Manifest: ASSIGNMENT_NAME plus DUE_AT, ASSIGNED_AT and/or GRADE_CATEGORY. A blank cell keeps the value
+    # from the exports. (A pull from Blackboard writes one with the real due dates and categories.)
     if manifest is not None and not manifest.empty and "ASSIGNMENT_NAME" in manifest:
         if "DUE_AT" in manifest:
             m = manifest[["ASSIGNMENT_NAME", "DUE_AT"]].copy()
@@ -302,6 +303,12 @@ def parse_course(
             m["ASSIGNED_SOURCE"] = "manifest"
             assigned = pd.concat([m, assigned[~assigned["ASSIGNMENT_NAME"].isin(m["ASSIGNMENT_NAME"])]],
                                  ignore_index=True)
+
+    if manifest is not None and not manifest.empty and {"ASSIGNMENT_NAME", "GRADE_CATEGORY"} <= set(manifest.columns):
+        m = manifest[["ASSIGNMENT_NAME", "GRADE_CATEGORY"]].dropna()
+        m = m[m["GRADE_CATEGORY"].astype(str).str.strip() != ""].rename(
+            columns={"ASSIGNMENT_NAME": "Column", "GRADE_CATEGORY": "ASSIGNMENT_GROUP_ID"})
+        category = pd.concat([m, category[~category["Column"].isin(m["Column"])]], ignore_index=True)
 
     items = (items.merge(due, on="ASSIGNMENT_NAME", how="left")
                   .merge(assigned, on="ASSIGNMENT_NAME", how="left")

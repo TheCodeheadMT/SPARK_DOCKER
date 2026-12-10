@@ -6,11 +6,13 @@ import ErrorBoundary from './components/ErrorBoundary'
 import ThemePicker from './components/ThemePicker'
 import AdminPage from './pages/AdminPage'
 import AnalyticsPage from './pages/AnalyticsPage'
+import BlackboardBridgePage from './pages/BlackboardBridgePage'
 import CoursePage from './pages/CoursePage'
 import CoursesPage from './pages/CoursesPage'
 import DataPage from './pages/DataPage'
 import DirectorPage from './pages/DirectorPage'
 import LoginPage from './pages/LoginPage'
+import SettingsPage from './pages/SettingsPage'
 import StudentPage from './pages/StudentPage'
 // The EI page pulls in the markdown renderer; load it only when opened.
 const EIPage = lazy(() => import('./pages/EIPage'))
@@ -21,6 +23,8 @@ export default function App() {
   const qc = useQueryClient()
   const location = useLocation()
 
+  // The small window the Blackboard bookmarklet opens: no header, no navigation.
+  if (location.pathname === '/blackboard-bridge') return <BlackboardBridgePage />
   if (me.isLoading || cfg.isLoading) return <div className="center muted">Loading…</div>
   const signedOut = me.error instanceof ApiError && me.error.status === 401
   const user = me.data?.user
@@ -55,6 +59,7 @@ export default function App() {
           <ThemePicker />
           {user && (
             <>
+              <Link to="/settings" className="admin-link">Settings</Link>
               {user.is_admin && <Link to="/admin" className="admin-link">Admin</Link>}
               {cfg.data?.mode === 'local' ? (
                 <>
@@ -85,6 +90,7 @@ export default function App() {
               <Route path="/courses/:courseId/analytics" element={<AnalyticsPage />} />
               <Route path="/courses/:courseId/director" element={<DirectorPage />} />
               <Route path="/courses/:courseId/data" element={<DataPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
               {user.is_admin && <Route path="/admin" element={<AdminPage />} />}
               <Route path="/courses/:courseId/students/:studentId" element={<StudentPage />} />
               <Route path="/courses/:courseId/students/:studentId/ei" element={<Suspense fallback={<p className="muted">Loading…</p>}><EIPage /></Suspense>} />

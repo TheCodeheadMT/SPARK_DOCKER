@@ -112,6 +112,17 @@ class UserPreference(Base):
     prefs: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class BlackboardLink(Base):
+    """The Blackboard Learn course a SPARK course was pulled from, so "Update from Blackboard" finds it again."""
+    __tablename__ = "blackboard_links"
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), primary_key=True)
+    bb_url: Mapped[str] = mapped_column(String(300))                  # https://learn.example.edu
+    bb_course_pk: Mapped[str] = mapped_column(String(100))            # Learn's primary id, e.g. _1234_1
+    bb_course_code: Mapped[str] = mapped_column(String(300))          # Learn's courseId, e.g. 202620-CS101
+    linked_by: Mapped[str] = mapped_column(String(320), default="")
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class SourceWatch(Base):
     """What the mount poller last saw for a course (cheap stat fingerprint, not content)."""
     __tablename__ = "source_watch"

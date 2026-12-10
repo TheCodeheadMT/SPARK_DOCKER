@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, type CourseList, type CourseSort, type CourseSummary, type HiddenCourse } from '../api'
+import BlackboardDialog from '../components/BlackboardDialog'
 import { IngestNotes, StatusPill, timeAgo } from '../components/IngestStatus'
 import RemoveCourseDialog from '../components/RemoveCourseDialog'
 import UploadExports, { HowToExport } from '../components/UploadExports'
@@ -42,9 +43,13 @@ interface ArrangeProps {
   onDragStart: () => void; onDragEnter: () => void; onDragEnd: () => void; onMove: (delta: number) => void
 }
 
+// Instructors (and above) of Blackboard courses can pull fresh grades straight from Blackboard.
+const PULL_ROLES = new Set(['Instructor', 'CourseDirector', 'Admin'])
+
 function CourseCard({ c, arrange }: { c: CourseSummary; arrange?: ArrangeProps }) {
   const qc = useQueryClient()
   const [removing, setRemoving] = useState(false)
+  const [pulling, setPulling] = useState(false)
   const archive = useMutation({
     mutationFn: () => api.archiveCourse(c.id, true),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['courses'] }),
@@ -54,6 +59,7 @@ function CourseCard({ c, arrange }: { c: CourseSummary; arrange?: ArrangeProps }
     onSuccess: () => qc.invalidateQueries({ queryKey: ['courses'] }),
   })
   const r = c.last_success?.report
+  const canPull = c.lms === 'bb' && PULL_ROLES.has(c.role)
   if (arrange) {
     return (
       <article className={`card course-card arranging ${arrange.dragging ? 'dragging' : ''}`} draggable
@@ -92,11 +98,13 @@ function CourseCard({ c, arrange }: { c: CourseSummary; arrange?: ArrangeProps }
       {c.last_run?.status === 'failed' && <p className="error small">Last ingest failed: {c.last_run.error}</p>}
       <IngestNotes run={c.last_success} />
       <div className="card-actions">
-        <button className="btn" onClick={() => ingest.mutate()} disabled={ingest.isPending}>
-          {ingest.isPending ? 'Ingesting…' : c.has_data ? 'Ingest latest exports' : 'Ingest exports'}
-        </button>
+        {canPull && <button className="btn" onClick={() => setPulling(true)}>Update from Blackboard</button>}
         {c.has_data && <Link className="btn ghost" to={`/courses/${encodeURIComponent(c.id)}`}>Open</Link>}
         {c.lms === 'bb' && <Link className="btn ghost" to={`/courses/${encodeURIComponent(c.id)}/data`}>Upload exports</Link>}
+        <button className={`btn ${canPull ? 'ghost' : ''}`} onClick={() => ingest.mutate()} disabled={ingest.isPending}
+                title="Re-read the exports SPARK already has (uploaded, pulled or on the mount)">
+          {ingest.isPending ? 'Ingesting…' : c.has_data ? 'Ingest latest exports' : 'Ingest exports'}
+        </button>
       </div>
       <div className="card-links">
         <button className="linkish" onClick={() => archive.mutate()} disabled={archive.isPending}
@@ -104,6 +112,7 @@ function CourseCard({ c, arrange }: { c: CourseSummary; arrange?: ArrangeProps }
         <button className="linkish danger" onClick={() => setRemoving(true)} aria-label={`Remove ${c.name}`}>Remove</button>
       </div>
       {removing && <RemoveCourseDialog courseId={c.id} courseName={c.name} onClose={() => setRemoving(false)} />}
+      {pulling && <BlackboardDialog target={{ mode: 'update', courseId: c.id, courseName: c.name }} onClose={() => setPulling(false)} />}
       {ingest.isError && <p className="error small">{(ingest.error as Error).message}</p>}
     </article>
   )
@@ -115,7 +124,7 @@ function AddCourse({ onClose }: { onClose?: () => void }) {
   return (
     <div className="card add-course">
       <div className="card-head">
-        <h3>Add a Blackboard course</h3>
+        <h3>Add a Blackboard course from exports</h3>
         {onClose && <button className="linkish" onClick={onClose}>Cancel</button>}
       </div>
       <p className="small muted">Upload the course's gradebook exports. You'll be the course's instructor in SPARK, and you can
@@ -182,6 +191,7 @@ export default function CoursesPage() {
   const qc = useQueryClient()
   const q = useQuery({ queryKey: ['courses'], queryFn: api.courses })
   const [adding, setAdding] = useState(false)
+  const [pulling, setPulling] = useState(false)
   const [order, setOrder] = useState<string[] | null>(null)       // non-null while arranging
   const [drag, setDrag] = useState<number | null>(null)
 
@@ -234,13 +244,19 @@ export default function CoursesPage() {
                 {saveOrder.isPending ? 'Saving…' : 'Save order'}</button>
             </>
           )}
-          {canAdd && all.length > 0 && !adding && !arranged && <button className="btn" onClick={() => setAdding(true)}>Add a course</button>}
+          {canAdd && all.length > 0 && !arranged && (
+            <>
+              <button className="btn" onClick={() => setPulling(true)}>Add from Blackboard</button>
+              {!adding && <button className="btn ghost" onClick={() => setAdding(true)}>Add from exports</button>}
+            </>
+          )}
         </div>
       </div>
       {arranged && <p className="small muted arrange-hint">Drag the cards, or use Earlier and Later, then Save order. Your list will
         then show <strong>My order</strong>; you can switch back to another sort at any time. Archived courses aren't included.</p>}
       {saveOrder.isError && <p className="error small">{(saveOrder.error as Error).message}</p>}
       {adding && <AddCourse onClose={() => setAdding(false)} />}
+      {pulling && <BlackboardDialog target={{ mode: 'add' }} existing={all.map((c) => c.id)} onClose={() => setPulling(false)} />}
       {arranged ? (
         <div className="course-grid">
           {arranged.map((c, i) => (
@@ -254,7 +270,17 @@ export default function CoursesPage() {
           ))}
         </div>
       ) : all.length === 0 ? (
-        canAdd ? <AddCourse /> : (
+        canAdd ? (
+          <>
+            <div className="card add-course">
+              <div className="card-head"><h3>Add a course from Blackboard</h3></div>
+              <p className="small muted">Sign in to Blackboard and pick a course you teach. SPARK reads its gradebook directly, with the
+                real due dates. Set your Blackboard address in <Link to="/settings">Settings</Link> or when you start.</p>
+              <div className="card-actions"><button className="btn" onClick={() => setPulling(true)}>Add from Blackboard</button></div>
+            </div>
+            <AddCourse />
+          </>
+        ) : (
         <div className="card empty">
           <h2>No courses assigned</h2>
           <p className="muted">Your account signed in successfully but has no course access yet. An admin can grant access.</p>

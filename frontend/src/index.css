@@ -390,3 +390,28 @@ label.inline select { font: inherit; font-size: 0.85rem; padding: 4px 6px; borde
 .mode-go { color: var(--navy-2); font-weight: 600; font-size: 0.9rem; }
 .persona { background: var(--card); color: var(--ink); }
 .admin-link { color: var(--header-ink); font-weight: 600; }
+
+/* ---- Blackboard: settings, sign-in dialog, bookmarklet bridge ---- */
+.bb-modal { width: min(640px, 100%); }
+.bb-modal form { display: grid; gap: 10px; }
+.notice { background: var(--highlight); border-left: 3px solid var(--gold); padding: 8px 10px; border-radius: 6px; margin: 0 0 10px; }
+.bookmarklet-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0; }
+.bookmarklet { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--navy); color: var(--on-primary);
+               font-weight: 700; text-decoration: none; cursor: grab; border: 1px dashed var(--gold); }
+.bookmarklet:active { cursor: grabbing; }
+.waiting { display: flex; align-items: center; gap: 8px; }
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--navy-2);
+           animation: spark-spin 0.9s linear infinite; flex: none; }
+@keyframes spark-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+.bb-filter { width: 100%; margin-bottom: 8px; }
+.bb-course-list { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.bb-course-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.bb-course-list li:first-child { border-top: 0; }
+.bb-course-list li > span { min-width: 0; overflow-wrap: anywhere; }
+.bb-progress progress { width: 100%; height: 10px; accent-color: var(--navy); }
+.settings .card { margin-bottom: 16px; }
+.settings h3 { font-size: 1rem; margin: 16px 0 4px; }
+.bb-url-form { display: grid; gap: 8px; max-width: 560px; }
+.bridge-page { max-width: 440px; margin: 0 auto; padding: 24px 16px; }
+.bridge-page h1 { font-size: 1.25rem; }

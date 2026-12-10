@@ -17,7 +17,7 @@ from pathlib import Path
 
 from sqlalchemy import delete, func, or_, select
 
-from spark_api.db import (Course, CourseAccess, CoursePref, Database, EISession, HiddenCourse, IngestRun, ModelAlias,
+from spark_api.db import (BlackboardLink, Course, CourseAccess, CoursePref, Database, EISession, HiddenCourse, IngestRun, ModelAlias,
                           SourceWatch, SuccessModel)
 from spark_core.etl.store import course_db_path, query_df
 from spark_core.ids import slug
@@ -123,7 +123,8 @@ def delete_course(db: Database, data_dir: Path, course: Course, inbox_spark: Pat
     """Delete metadata rows (explicitly: SQLite doesn't enforce ON DELETE CASCADE by default) and files."""
     cid = course.id
     with db.session() as s:
-        for model in (HiddenCourse, CoursePref, CourseAccess, IngestRun, SuccessModel, EISession, SourceWatch):
+        for model in (HiddenCourse, CoursePref, CourseAccess, IngestRun, SuccessModel, EISession, SourceWatch,
+                      BlackboardLink):
             s.execute(delete(model).where(model.course_id == cid))
         s.execute(delete(ModelAlias).where(or_(ModelAlias.course_id == cid, ModelAlias.source_course_id == cid)))
         s.execute(delete(Course).where(Course.id == cid))

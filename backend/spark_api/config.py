@@ -42,6 +42,7 @@ class Settings:
     bb_settle_s: int = 120                   # an export must be unchanged this long before it is ingested
     bb_io_timeout_s: int = 20                # give up on a mount call after this long (hung WebDAV)
     uploads_enabled: bool = True             # instructors can upload Blackboard exports to SPARK
+    bb_url: str = ""                         # default Blackboard Learn address for Settings (each user can change it)
     upload_max_mb: int = 200                 # per file, for every upload in SPARK
     bb_require_mount: bool = False           # true on the server: an unmounted BB_ROOT/SPARK is an error
     frontend_dist: Path = REPO_DIR / "frontend" / "dist"
@@ -119,6 +120,7 @@ def load_settings() -> Settings:
     s.bb_settle_s = int(e("BB_SETTLE_S", str(s.bb_settle_s)))
     s.bb_io_timeout_s = int(e("BB_IO_TIMEOUT_S", str(s.bb_io_timeout_s)))
     s.uploads_enabled = _bool(e("UPLOADS_ENABLED"), s.uploads_enabled)
+    s.bb_url = e("BB_URL", s.bb_url)
     s.upload_max_mb = int(e("UPLOAD_MAX_MB", str(s.upload_max_mb)))
     s.bb_require_mount = _bool(e("BB_REQUIRE_MOUNT"), s.bb_require_mount)
     s.frontend_dist = _path(e("FRONTEND_DIST", str(s.frontend_dist)))

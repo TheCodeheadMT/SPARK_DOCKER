@@ -3,9 +3,11 @@
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  reason?: string          // a short code some endpoints add (e.g. Blackboard: sso, bad_credentials, session_expired)
+  constructor(status: number, message: string, reason?: string) {
     super(message)
     this.status = status
+    this.reason = reason
   }
 }
 
@@ -17,13 +19,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   })
   if (!res.ok) {
     let detail = res.statusText
+    let reason: string | undefined
     try {
       const body = await res.json()
-      detail = body.detail ?? detail
+      detail = typeof body.detail === 'string' ? body.detail : detail
+      reason = body.reason
     } catch {
       /* non-JSON error */
     }
-    throw new ApiError(res.status, detail)
+    throw new ApiError(res.status, detail, reason)
   }
   return res.json() as Promise<T>
 }
@@ -43,6 +47,17 @@ async function upload<T>(path: string, file: File): Promise<T> {
 }
 
 // ---------- types ----------
+export interface BbSettings {
+  url: string; default_url: string; connected: boolean; uploads_enabled: boolean
+  user: { name: string; user_name: string; signed_in_at: string } | null
+}
+export interface BbLink {
+  course_id: string; course_code: string; bb_course_pk: string | null; bb_url: string | null; bb_course_code: string | null
+}
+export type BbImportResult = UploadResult & {
+  blackboard?: { course_code: string; course_name: string; students: number; items: number; via: string }
+}
+
 export interface Persona { key: string; name: string; upn: string; roles: string[]; description: string }
 export interface AuthConfig { mode: string; env: string; personas?: Persona[] }
 export interface User { oid: string; upn: string; name: string; roles: string[]; is_admin: boolean; auth_mode: string }
@@ -391,6 +406,16 @@ export const api = {
   pollNow: (courseId?: string) =>
     request<MountView & { summary: PollSummary }>(`/api/admin/mount/poll${courseId ? `?course_id=${enc(courseId)}` : ''}`, { method: 'POST' }),
   courseWatch: (id: string) => request<CourseWatch>(`/api/courses/${enc(id)}/watch`),
+  bbSettings: () => request<BbSettings>('/api/blackboard/settings'),
+  saveBbSettings: (url: string) => request<BbSettings>('/api/blackboard/settings', { method: 'PUT', body: JSON.stringify({ url }) }),
+  bbLogin: (username: string, password: string) =>
+    request<BbSettings>('/api/blackboard/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
+  bbLogout: () => request<BbSettings>('/api/blackboard/logout', { method: 'POST' }),
+  bbProxy: (path: string) => request<{ status: number; body: unknown }>(`/api/blackboard/proxy?path=${enc(path)}`),
+  bbLink: (id: string) => request<BbLink>(`/api/courses/${enc(id)}/blackboard`),
+  bbAdd: (body: object) => request<BbImportResult>('/api/blackboard/courses', { method: 'POST', body: JSON.stringify(body) }),
+  bbUpdate: (id: string, body: object) =>
+    request<BbImportResult>(`/api/courses/${enc(id)}/blackboard`, { method: 'POST', body: JSON.stringify(body) }),
   prefs: () => request<Preferences>('/api/me/preferences'),
   savePrefs: (p: Preferences) => request<Preferences>('/api/me/preferences', { method: 'PUT', body: JSON.stringify(p) }),
 }

@@ -28,7 +28,7 @@ MAX_FILES = 4
 CHUNK = 1 << 20
 
 
-def _adapter(request: Request):
+def bb_adapter(request: Request):
     ad = request.app.state.adapters.get("bb")
     if not request.app.state.settings.uploads_enabled or ad is None or ad.inbox is None:
         raise HTTPException(status_code=404, detail="Uploading exports is turned off on this server.")
@@ -61,7 +61,7 @@ async def _inspect(request: Request, files: list[UploadFile], tmpdir: Path) -> l
 
 
 @contextmanager
-def _workdir(request: Request):
+def workdir(request: Request):
     """Per-request scratch folder on the data disk (not /tmp, which may be small); always removed."""
     root = request.app.state.settings.data_dir / "tmp"
     root.mkdir(parents=True, exist_ok=True)
@@ -83,8 +83,10 @@ def _run_summary(run) -> dict:
 
 
 async def _commit(request: Request, db: Database, ad, course: Course, code: str, files: list[U.InspectedFile],
-                  upn: str) -> dict:
+                  upn: str, manifest=None) -> dict:
     stored = await run_in_threadpool(U.save, ad.inbox, code, files)
+    if manifest is not None and not manifest.empty:
+        stored["manifest"] = await run_in_threadpool(U.save_manifest, ad.inbox, code, manifest)
     _audit(db, upn, course.id, ",".join(f"{k}={v}" for k, v in stored.items()))
     try:
         run = await run_in_threadpool(run_ingest, db, ad, course, request.app.state.settings.data_dir, upn, False)
@@ -100,18 +102,20 @@ async def upload_to_course(course_id: str, request: Request, files: list[UploadF
                            dry_run: bool = Form(True),
                            ctx: CourseContext = Depends(require_course_role("Instructor")),
                            db: Database = Depends(get_db)):
-    ad = _adapter(request)
+    ad = bb_adapter(request)
     if ctx.course.lms != "bb":
         raise HTTPException(status_code=400, detail="Exports can only be uploaded to Blackboard courses.")
-    with _workdir(request) as tmpdir:
-        return await _upload_to_course(request, ctx, db, ad, files, dry_run, tmpdir)
+    with workdir(request) as tmpdir:
+        inspected = await _inspect(request, files, tmpdir)
+        return await check_course_files(request, ctx, db, ad, inspected, dry_run)
 
 
-async def _upload_to_course(request, ctx, db, ad, files, dry_run, tmpdir):
+async def check_course_files(request, ctx, db, ad, inspected, dry_run, manifest=None):
+    """Check exports for an existing course and, unless dry_run or they fail, save and ingest them.
+    Shared by uploads and pulls from Blackboard (which pass the due dates as a manifest)."""
     course_id = ctx.course.id
     ref = CourseRef(course_id, ctx.course.name, "bb", ctx.course.source)
     code = ad.folder_name(ref)
-    inspected = await _inspect(request, files, tmpdir)
     f = course_db_path(request.app.state.settings.data_dir, course_id)
     current = set(query_df(f, "SELECT STUDENT_ID FROM DIM_STUDENTS")["STUDENT_ID"]) if f.exists() else None
     poller = request.app.state.poller          # the mount may hang: read it under the poller's timeout
@@ -125,7 +129,7 @@ async def _upload_to_course(request, ctx, db, ad, files, dry_run, tmpdir):
     out = result.dict()
     if dry_run or not result.ok:
         return out
-    return {**out, **await _commit(request, db, ad, ctx.course, code, inspected, ctx.user.upn)}
+    return {**out, **await _commit(request, db, ad, ctx.course, code, inspected, ctx.user.upn, manifest)}
 
 
 # ---------------------------------------------------------------- new course
@@ -134,15 +138,18 @@ async def upload_new_course(request: Request, files: list[UploadFile] = File(...
                             name: str = Form(""), dry_run: bool = Form(True), user: User = Depends(current_user),
                             db: Database = Depends(get_db)):
     """Add a Blackboard course to SPARK from its exports. The uploader gets Instructor access."""
-    ad = _adapter(request)
+    ad = bb_adapter(request)
     if not set(user.roles) & {"Instructor", "CourseDirector", "Admin"}:
         raise HTTPException(status_code=403, detail="Only instructors can add courses.")
-    with _workdir(request) as tmpdir:
-        return await _upload_new_course(request, files, course_code, name, dry_run, user, db, ad, tmpdir)
+    with workdir(request) as tmpdir:
+        inspected = await _inspect(request, files, tmpdir)
+        return await add_course_from_files(request, inspected, course_code, name, dry_run, user, db, ad)
 
 
-async def _upload_new_course(request, files, course_code, name, dry_run, user, db, ad, tmpdir):
-    inspected = await _inspect(request, files, tmpdir)
+async def add_course_from_files(request, inspected, course_code, name, dry_run, user, db, ad, manifest=None,
+                                on_created=None):
+    """Check exports for a new course and, unless dry_run or they fail, create the course and ingest them.
+    on_created(session, course_id) runs in the transaction that creates the course."""
     code = course_code.strip()
     result = await run_in_threadpool(U.check, inspected, code or None, None, False, None)
     out = result.dict()
@@ -169,6 +176,8 @@ async def _upload_new_course(request, files, course_code, name, dry_run, user, d
         s.add(course)
         if not user.is_admin:
             s.add(CourseAccess(upn=user.upn, course_id=cid, role="Instructor"))
+        if on_created:
+            on_created(s, cid)
         s.commit()
     request.app.state.seed_grants()                 # local mode: the instructor sees courses an admin adds
-    return {**out, "course_id": cid, **await _commit(request, db, ad, course, code, inspected, user.upn)}
+    return {**out, "course_id": cid, **await _commit(request, db, ad, course, code, inspected, user.upn, manifest)}

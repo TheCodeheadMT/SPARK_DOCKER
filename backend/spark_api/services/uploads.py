@@ -186,3 +186,14 @@ def save(inbox_spark: Path, course_code: str, files: list[InspectedFile]) -> dic
         for p in old[KEEP_UPLOADS:]:
             p.unlink(missing_ok=True)
     return out
+
+
+def save_manifest(inbox_spark: Path, course_code: str, manifest: pd.DataFrame) -> str:
+    """Write manifest/assignments.csv for a course (due dates and categories from a Blackboard pull)."""
+    d = inbox_spark / course_code / "manifest"
+    d.mkdir(parents=True, exist_ok=True)
+    target = d / "assignments.csv"
+    tmp = d / ".assignments.csv.part"
+    manifest.to_csv(tmp, index=False)
+    os.replace(tmp, target)
+    return target.name

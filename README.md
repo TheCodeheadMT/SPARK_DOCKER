@@ -42,8 +42,17 @@ your browser. The first start takes about 3-5 minutes while it downloads and bui
 starts take seconds. There are no questions to answer.
 
 On the start page choose **Instructor mode** or **Admin mode** (there is no password: SPARK
-is only reachable from your own computer). Add a course by uploading the **Full Gradebook**
-and **Grade History** exports from Blackboard Ultra.
+is only reachable from your own computer). Then add courses either way:
+
+* **From Blackboard:** put your Blackboard address in **Settings**, then choose **Add from
+  Blackboard** on the courses page (or **Update from Blackboard** on a course). SPARK first asks
+  for your Blackboard username and password, uses them once to sign in, and keeps only the
+  Blackboard session, never the password. If your school signs in through single sign-on
+  (Microsoft, Okta and so on), use **your browser's Blackboard sign-in** instead: drag the
+  *SPARK ⇄ Blackboard* bookmark from Settings to your bookmarks bar, sign in to Blackboard as
+  usual, and click the bookmark there. SPARK then reads the gradebook through that tab.
+* **From exports:** upload the **Full Gradebook** and **Grade History** exports from
+  Blackboard Ultra (**Add from exports**, or **Upload exports** on a course).
 
 ## Using SPARK
 
@@ -80,6 +89,7 @@ Edit it, then run `spark start`. The common ones:
 | `SPARK_PORT` | `8000` | The address is http://localhost:SPARK_PORT. The installer picks the next free port if 8000 is taken |
 | `SPARK_REF` | `main` | Version to run. Set a release tag (e.g. `v0.1.0-rc1`) to stay on that version |
 | `ENABLE_FIXTURES` | `false` | `true` adds two demo courses with made-up students, to look around |
+| `BB_URL` | (empty) | Suggested Blackboard address for everyone; each person can change theirs in Settings |
 | `LLM_PROVIDER`, `OPENAI_API_KEY` | `none` | AI-generated lesson plans and workbooks in Extra Instruction. Grades and notes (never names or IDs) are sent to the AI service, so check your institution's rules first |
 
 Installer options, for unattended or custom installs: set `SPARK_HOME` (install folder),
@@ -128,6 +138,7 @@ Instruction (EI) lesson plans and intervention workbooks.
 |---|---|
 | Blackboard Ultra parser | Full Gradebook + Grade History; sections from *Child Course ID*; due dates inferred from automatic zeros; checked against real exports (none are in this repository) |
 | Ingest | Mount -> local snapshot (hashed) -> parse -> per-course DuckDB, atomic swap; unchanged inputs are skipped |
+| Blackboard pull | Settings holds each user's Blackboard address. Add / Update from Blackboard reads the Learn REST API (course, sections, memberships, gradebook columns, grades, attempts) and converts it to the same Full Gradebook + Grade History files, plus a manifest with Blackboard's due dates and categories, so it is checked and ingested exactly like an upload. Two ways in: password sign-in through Learn's own login form (SPARK keeps the session cookies, never the password), or, for SSO sites, a bookmarklet that relays read-only REST calls from the user's signed-in Blackboard tab through a small SPARK window. Try it locally with `python -m tests.fixtures.mock_blackboard` (address http://127.0.0.1:9100, user prof / secret) |
 | Uploading exports | Instructors drop the Full Gradebook and Grade History files on the course's Data page, or add a new course from them. Files are recognised by their columns, checked before saving (wrong course, mismatched files, unparseable exports), then ingested. No WebDAV or Blackboard admin needed |
 | Course list | Most recently opened first by default; sort by name or last update; Arrange (drag and drop) for your own order; Archive courses you're done with (they still open, from the Archived section) |
 | Removing courses | "Remove" on a course card: remove it from your own list (restorable), or, if you're the only person with access or an admin, delete it and all its data permanently after typing the course ID |
